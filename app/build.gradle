@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+def ksPath = System.getenv("KEYSTORE_PATH")
+def ksPass = System.getenv("KEYSTORE_PASSWORD")
+def ksAlias = System.getenv("KEY_ALIAS")
+
+android {
+    namespace 'com.instinct.casa7'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.instinct.casa7'
+        minSdk 23
+        targetSdk 34
+        versionCode 12
+        versionName '1.2'
+    }
+
+    signingConfigs {
+        release {
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword ksPass
+                keyAlias ksAlias
+                keyPassword ksPass
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ksPath) { signingConfig signingConfigs.release }
+        }
+    }
+}

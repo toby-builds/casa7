@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Door Kickers — Réplica Táctica</title>
+<style>
+  :root {
+    --bg: #05070b; --panel: rgba(12, 16, 24, 0.94); --line: rgba(255, 255, 255, 0.12);
+    --text: #eef2f7; --muted: #9aa6b8; --accent: #ff8a2b; --ok: #38b778; --warn: #ff453a; --ground: #36472c;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif; overflow: hidden; touch-action: none; }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--ground); }
+  #topbar { position: relative; z-index: 10; flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 7px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 11px; }
+  .top-row { display: flex; align-items: center; gap: 5px; width: 100%; }
+  .top-row.actions button { flex: 1 1 0; min-width: 0; min-height: 34px; height: 34px; padding: 0 2px; font-size: 10px; letter-spacing: -0.01em; }
+  .pill { padding: 4px 8px; border-radius: 999px; font-weight: 700; letter-spacing: 0.04em; background: rgba(255,255,255,0.08); white-space: nowrap; }
+  .pill.plan { background: rgba(255,138,43,0.2); color: #ffb374; }
+  .pill.run { background: rgba(56,183,120,0.22); color: #7ef0b5; }
+  .pill.paused { background: rgba(255,214,10,0.2); color: #ffe566; }
+  .pill.over { background: rgba(255,69,58,0.24); color: #ff8a84; }
+  .stat { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stat strong { color: var(--text); }
+  #alarmBadge { display: none; padding: 2px 7px; border-radius: 999px; background: rgba(255,69,58,0.25); color: #ff7b74; font-weight: 700; white-space: nowrap; }
+  button { appearance: none; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,0.07); color: var(--text); font-size: 11px; font-weight: 600; min-height: 36px; padding: 6px 8px; cursor: pointer; white-space: nowrap; }
+  button.primary { background: var(--accent); color: #090b0e; border-color: transparent; }
+  button.on { background: rgba(255,138,43,0.25); border-color: var(--accent); color: #ffd0a6; }
+  button:disabled { opacity: 0.4; pointer-events: none; }
+  #gameCanvas { flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; display: block; background: var(--ground); }
+  #missionBanner { position: relative; z-index: 9; flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 10px 7px 12px; background: linear-gradient(180deg, rgba(22,28,38,0.98), rgba(14,18,26,0.98)); border-bottom: 1px solid var(--line); border-left: 3px solid var(--accent); font-size: 11px; color: #dce4ef; }
+  #camControls { display: flex; flex-direction: row; gap: 4px; flex: none; padding-left: 6px; margin-left: 2px; border-left: 1px solid var(--line); }
+  #camControls button { width: 34px; min-height: 34px; height: 34px; padding: 0; font-size: 10px; border-radius: 8px; }
+  #nodeActions { position: relative; z-index: 10; flex: none; display: flex; gap: 5px; padding: 7px 8px; background: var(--panel); border-top: 1px solid var(--line); overflow-x: auto; }
+  #nodeActions.hidden { display: none !important; }
+  #bottomBar { position: relative; z-index: 10; flex: none; height: 56px; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line); }
+  #opChips { display: flex; gap: 6px; overflow-x: auto; flex: 1; }
+  .op-chip { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,0.06); white-space: nowrap; }
+  .op-chip.active { border-color: var(--accent); background: rgba(255,138,43,0.2); }
+  .op-chip.dead { opacity: 0.42; text-decoration: line-through; }
+  .op-chip small { color: var(--muted); font-variant-numeric: tabular-nums; }
+  #toast { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 15; padding: 6px 13px; border-radius: 999px; background: rgba(15,20,30,0.92); border: 1px solid var(--line); font-size: 12px; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
+  #toast.show { opacity: 1; }
+  #endOverlay { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(3,5,9,0.82); padding: 20px; }
+  #endOverlay.open { display: flex; }
+  .card { width: 100%; max-width: 360px; background: #101520; border: 1px solid var(--line); border-radius: 18px; padding: 20px; text-align: center; }
+  .card h2 { margin: 0 0 8px; font-size: 22px; }
+  .card h2.win { color: var(--ok); }
+  .card h2.lose { color: var(--warn); }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0; }
+  .grid3 div { background: rgba(255,255,255,0.05); border-radius: 10px; padding: 8px; }
+  .grid3 span { display: block; font-size: 11px; color: var(--muted); }
+  .grid3 strong { font-size: 16px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div class="top-row">
+      <span id="phaseBadge" class="pill plan">PLAN</span>
+      <span class="stat"><strong id="clockText">02:00</strong></span>
+      <span id="alarmBadge">ALERTA</span>
+      <span class="stat"><strong id="enemyCount">EN ?</strong></span>
+      <span class="stat"><strong id="opCount">OP 3</strong></span>
+      <span class="stat"><strong id="scoreCount">0 PTS</strong></span>
+    </div>
+    <div class="top-row actions">
+      <button id="btnMap0" class="on">Residencia</button>
+      <button id="btnMap1">Complejo</button>
+      <button id="btnExec" class="primary">Ejecutar</button>
+      <button id="btnPause" disabled>Pausa</button>
+      <button id="btnClearPath">Limpiar</button>
+      <button id="btnReset">Reiniciar</button>
+    </div>
+  </div>
+  <div id="missionBanner"><span style="font-weight:700;color:#ffb374;letter-spacing:0.04em">OBJETIVO</span><span id="missionText">Asegurar la vivienda</span></div>
+  <canvas id="gameCanvas"></canvas>
+  <div id="nodeActions" class="hidden">
+    <button data-act="KICK">Patear</button>
+    <button data-act="OPEN">Abrir</button>
+    <button data-act="FLASH">Aturdir</button>
+    <button data-act="FRAG">Granada</button>
+    <button data-act="HOLD">Cubrir</button>
+    <button data-act="CLEAR">Quitar</button>
+  </div>
+  <div id="toast"></div>
+  <div id="bottomBar">
+    <div id="opChips">
+      <button class="op-chip active" data-op="0"><span>Alfa</span><small>100</small></button>
+      <button class="op-chip" data-op="1"><span>Bravo</span><small>100</small></button>
+      <button class="op-chip" data-op="2"><span>Charlie</span><small>100</small></button>
+    </div>
+    <div id="camControls">
+      <button id="btnZoomOut">−</button>
+      <button id="btnZoomIn">+</button>
+      <button id="btnPanMode">Mano</button>
+      <button id="btnFit">Todo</button>
+    </div>
+  </div>
+</div>
+<div id="endOverlay">
+  <div class="card">
+    <h2 id="endTitle" class="win">MISIÓN CUMPLIDA</h2>
+    <p id="endSummary" style="color:var(--muted);margin:0;"></p>
+    <div class="grid3">
+      <div><span>Tiempo</span><strong id="stTime">00:00</strong></div>
+      <div><span>Bajas</span><strong id="stKills">0/0</strong></div>
+      <div><span>Puntos</span><strong id="stScore">0</strong></div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:center;">
+      <button id="btnRetry" class="primary">Repetir</button>
+      <button id="btnNextMap">Siguiente mapa</button>
+    </div>
+  </div>
+</div>
+<script>
+(function (global) {
+  "use strict";
+  const kp = global.kp = global.kp || { op: "", enemy: "", opWalk: "", opWalkFrames: 8 };
+  const jp = global.jp = global.jp || {};
+  const MAPS = [
+    {
+      name: "Residencia", w: 26, h: 20, objectiveText: "Neutralizar a todos los hostiles en la residencia", timeLimit: 120,
+      rooms: [
+        { x: 2, y: 2, w: 7, h: 6, kind: "wood", color: "#5e4329", grain: "h" },
+        { x: 9, y: 2, w: 8, h: 6, kind: "tile", color: "#2c4657", grain: "v" },
+        { x: 17, y: 2, w: 7, h: 6, kind: "carpet", color: "#5c2b2c", grain: "h" },
+        { x: 2, y: 8, w: 6, h: 6, kind: "concrete", color: "#3d454f", grain: "v" },
+        { x: 8, y: 8, w: 9, h: 5, kind: "wood", color: "#6b4d30", grain: "h" },
+        { x: 17, y: 8, w: 7, h: 5, kind: "tile", color: "#2b4d52", grain: "h" },
+        { x: 8, y: 13, w: 10, h: 5, kind: "carpet", color: "#493156", grain: "h" }
+      ],
+      lamps: [{ x: 5.5, y: 5.0 }, { x: 13.0, y: 5.0 }, { x: 20.5, y: 5.0 }, { x: 5.0, y: 11.0 }, { x: 12.5, y: 10.5 }, { x: 20.5, y: 10.5 }, { x: 13.0, y: 15.3 }],
+      furn: [
+        { x: 2.5, y: 2.4, w: 1.5, h: 1.5, s: "rug", color: "#8f3b3b" }, { x: 2.5, y: 2.5, w: 3.3, h: 1.05, s: "sofa", color: "#2f6491" }, { x: 3.1, y: 4.15, w: 1.8, h: 0.85, s: "coffeeTable", color: "#9c6d3e" }, { x: 6.6, y: 3.3, w: 1.05, h: 1.25, s: "armchair", color: "#386e9c" }, { x: 2.9, y: 6.65, w: 2.6, h: 0.65, s: "tvStand", color: "#242b35" },
+        { x: 9.3, y: 2.3, w: 1.35, h: 1.3, s: "fridge", color: "#cfd8e3" }, { x: 10.85, y: 2.3, w: 1.55, h: 1.2, s: "stove", color: "#3d4652" }, { x: 12.55, y: 2.3, w: 2.2, h: 1.05, s: "counter", color: "#b7c3d1" }, { x: 14.9, y: 2.3, w: 1.65, h: 1.05, s: "sink", color: "#c5d1de" }, { x: 10.2, y: 6.3, w: 4.8, h: 0.9, s: "pantry", color: "#8c6137" },
+        { x: 18.0, y: 3.2, w: 4.8, h: 3.4, s: "rug", color: "#5e3c6e" }, { x: 18.8, y: 3.5, w: 3.1, h: 2.6, s: "bed", color: "#2e77b5", accent: "#c75b5b" }, { x: 17.4, y: 3.5, w: 1.05, h: 1.0, s: "nightstand", color: "#8a5c34" }, { x: 22.3, y: 3.5, w: 1.15, h: 2.4, s: "wardrobe", color: "#6e4929" },
+        { x: 2.5, y: 8.5, w: 1.5, h: 1.4, s: "crate", color: "#c39246" }, { x: 4.3, y: 8.6, w: 1.2, h: 1.2, s: "barrel", color: "#2b6cb0" }, { x: 2.6, y: 11.7, w: 1.3, h: 1.3, s: "crate", color: "#b58238" }, { x: 5.8, y: 11.8, w: 1.4, h: 1.2, s: "tools", color: "#d97706" },
+        { x: 9.8, y: 9.3, w: 4.6, h: 2.2, s: "diningSet", color: "#a87442" },
+        { x: 17.5, y: 8.4, w: 1.4, h: 1.2, s: "sink", color: "#dce5ef" }, { x: 19.8, y: 8.4, w: 1.1, h: 1.2, s: "toilet", color: "#eef3f8" }, { x: 21.5, y: 8.4, w: 2.0, h: 2.2, s: "shower", color: "#5899b8" },
+        { x: 9.8, y: 14.0, w: 2.8, h: 2.3, s: "bed", color: "#2c8c7a", accent: "#d49b35" }, { x: 15.8, y: 14.2, w: 1.2, h: 2.2, s: "wardrobe", color: "#734c2b" }
+      ],
+      doors: [
+        { cx: 8, cy: 5, horiz: false, open: 0, targetOpen: 0, marked: false, breachMode: "KICK" }, { cx: 17, cy: 5, horiz: false, open: 0, targetOpen: 0, marked: false, breachMode: "KICK" },
+        { cx: 5, cy: 8, horiz: true, open: 0, targetOpen: 0, marked: false, breachMode: "KICK" }, { cx: 12, cy: 8, horiz: true, open: 0, targetOpen: 0, marked: false, breachMode: "KICK" },
+        { cx: 17, cy: 10, horiz: false, open: 0, targetOpen: 0, marked: false, breachMode: "KICK" }, { cx: 12, cy: 13, horiz: true, open: 0, targetOpen: 0, marked: false, breachMode: "KICK" }
+      ],
+      ops: [{ label: "Alfa", x: 11.6, y: 16.4, angle: -Math.PI / 2 }, { label: "Bravo", x: 13.0, y: 16.4, angle: -Math.PI / 2 }, { label: "Charlie", x: 14.4, y: 16.4, angle: -Math.PI / 2 }],
+      enemies: [
+        { x: 12.6, y: 4.9, angle: Math.PI, patrol: [{ x: 12.6, y: 4.9 }, { x: 10.6, y: 5.8 }] }, { x: 20.2, y: 6.2, angle: Math.PI * 0.85, patrol: [{ x: 20.2, y: 6.2 }, { x: 18.2, y: 5.6 }] },
+        { x: 12.2, y: 10.6, angle: Math.PI / 2, patrol: [{ x: 12.2, y: 10.6 }, { x: 9.4, y: 10.4 }] }, { x: 19.2, y: 11.5, angle: -Math.PI * 0.75, patrol: [{ x: 19.2, y: 11.5 }, { x: 17.8, y: 9.5 }] },
+        { x: 5.1, y: 10.4, angle: 0, patrol: [{ x: 5.1, y: 10.4 }, { x: 6.4, y: 12.2 }] }
+      ]
+    },
+    {
+      name: "Complejo", w: 28, h: 20, objectiveText: "Asegurar todos los sectores del complejo", timeLimit: 135,
+      rooms: [
+        { x: 2, y: 2, w: 8, h: 6, kind: "concrete", color: "#3b434d", grain: "h" }, { x: 10, y: 2, w: 9, h: 6, kind: "wood", color: "#674a2c", grain: "v" }, { x: 19, y: 2, w: 7, h: 6, kind: "tile", color: "#254559", grain: "h" },
+        { x: 2, y: 8, w: 8, h: 6, kind: "carpet", color: "#5c2a28", grain: "v" }, { x: 10, y: 8, w: 9, h: 6, kind: "wood", color: "#5c452d", grain: "h" }, { x: 19, y: 8, w: 7, h: 6, kind: "tile", color: "#2b4d52", grain: "h" },
+        { x: 10, y: 14, w: 9, h: 4, kind: "carpet", color: "#473054", grain: "h" }
+      ],
+      lamps: [{ x: 6.0, y: 5.0 }, { x: 14.5, y: 5.0 }, { x: 22.5, y: 5.0 }, { x: 6.0, y: 11.0 }, { x: 14.5, y: 11.0 }, { x: 22.5, y: 11.0 }, { x: 14.5, y: 16.0 }],
+      furn: [
+        { x: 2.8, y: 2.8, w: 1.6, h: 1.4, s: "crate", color: "#c39246" }, { x: 7.4, y: 3.0, w: 1.2, h: 1.2, s: "barrel", color: "#2b6cb0" }, { x: 6.8, y: 5.8, w: 1.5, h: 1.2, s: "tools", color: "#d97706" },
+        { x: 11.2, y: 2.7, w: 3.4, h: 1.1, s: "sofa", color: "#2c5f8a" }, { x: 12.1, y: 4.5, w: 1.8, h: 0.9, s: "coffeeTable", color: "#9c6d3e" }, { x: 16.0, y: 3.4, w: 1.1, h: 1.2, s: "armchair", color: "#386e9c" },
+        { x: 19.6, y: 2.5, w: 1.4, h: 1.3, s: "fridge", color: "#cfd8e3" }, { x: 21.3, y: 2.5, w: 1.6, h: 1.2, s: "stove", color: "#3d4652" }, { x: 23.2, y: 2.5, w: 2.1, h: 1.1, s: "sink", color: "#c5d1de" },
+        { x: 3.6, y: 9.2, w: 3.2, h: 2.6, s: "bed", color: "#2e77b5", accent: "#c75b5b" }, { x: 7.6, y: 9.4, w: 1.2, h: 2.3, s: "wardrobe", color: "#6e4929" },
+        { x: 11.8, y: 9.7, w: 4.8, h: 2.2, s: "diningSet", color: "#a87442" },
+        { x: 19.7, y: 8.6, w: 1.4, h: 1.2, s: "sink", color: "#dce5ef" }, { x: 21.7, y: 8.6, w: 1.1, h: 1.2, s: "toilet", color: "#eef3f8" }, { x: 23.3, y: 8.6, w: 2.0, h: 2.2, s: "shower", color: "#5899b8" },
+        { x: 11.5, y: 14.5, w: 2.8, h: 2.1, s: "bed", color: "#2c8c7a", accent: "#d49b35" }
+      ],
+      doors: [
+        { cx: 10, cy: 5, horiz: false, open: 0, targetOpen: 0, marked: false, breachMode: "KICK" }, { cx: 19, cy: 5, horiz: false, open: 0, targetOpen: 0, marked: false, breachMode: "KICK" },
+        { cx: 6, cy: 8, horiz: true, open: 0, targetOpen: 0, marked: false, breachMode: "KICK" }, { cx: 14, cy: 8, horiz: true, open: 0, targetOpen: 0, marked: false, breachMode: "KICK" },
+        { cx: 19, cy: 11, horiz: false, open: 0, targetOpen: 0, marked: false, breachMode: "KICK" }, { cx: 14, cy: 14, horiz: true, open: 0, targetOpen: 0, marked: false, breachMode: "KICK" }
+      ],
+      ops: [{ label: "Alfa", x: 13.1, y: 16.4, angle: -Math.PI / 2 }, { label: "Bravo", x: 14.5, y: 16.4, angle: -Math.PI / 2 }, { label: "Charlie", x: 15.9, y: 16.4, angle: -Math.PI / 2 }],
+      enemies: [
+        { x: 5.5, y: 5.0, angle: 0.3, patrol: [{ x: 5.5, y: 5.0 }, { x: 4.0, y: 6.5 }] }, { x: 14.2, y: 5.6, angle: Math.PI / 2, patrol: [{ x: 14.2, y: 5.6 }, { x: 11.5, y: 6.2 }] },
+        { x: 22.0, y: 5.8, angle: Math.PI, patrol: [{ x: 22.0, y: 5.8 }, { x: 20.2, y: 6.4 }] }, { x: 5.5, y: 12.2, angle: -0.4, patrol: [{ x: 5.5, y: 12.2 }, { x: 3.8, y: 12.9 }] },
+        { x: 14.5, y: 12.4, angle: -Math.PI / 2, patrol: [{ x: 14.5, y: 12.4 }, { x: 11.2, y: 9.8 }] }, { x: 21.8, y: 12.2, angle: Math.PI * 0.85, patrol: [{ x: 21.8, y: 12.2 }, { x: 19.8, y: 10.6 }] }
+      ]
+    }
+  ];
+  function buildGrid(spec) {
+    const grid = Array.from({ length: spec.h }, () => Array(spec.w).fill("#"));
+    for (const r of spec.rooms) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (y >= 0 && y < spec.h && x >= 0 && x < spec.w) grid[y][x] = ".";
+    for (const d of spec.doors) if (d.cy >= 0 && d.cy < spec.h && d.cx >= 0 && d.cx < spec.w) grid[d.cy][d.cx] = "D";
+    return { ...spec, grid };
+  }
+  function doorAt(world, x, y) { const cx = Math.floor(x), cy = Math.floor(y); return world.doors.find((d) => d.cx === cx && d.cy === cy) || null; }
+  function isCellSolid(world, gx, gy) { const m = world.mapObj; return gx < 0 || gy < 0 || gx >= m.w || gy >= m.h || m.grid[gy][gx] === "#"; }
+  function isBlocked(world, x, y, ignoreClosedDoors, entity) {
+    const m = world.mapObj, gx = Math.floor(x), gy = Math.floor(y);
+    if (isCellSolid(world, gx, gy)) return true;
+    if (m.grid[gy][gx] === "D" && !ignoreClosedDoors) { const d = doorAt(world, x, y); if (d && d.open < 0.55) return true; }
+    for (const f of m.furn || []) {
+      if (f.s === "rug") continue;
+      if (!(x > f.x + 0.05 && x < f.x + f.w - 0.05 && y > f.y + 0.05 && y < f.y + f.h - 0.05)) continue;
+      if (entity && entity.x > f.x && entity.x < f.x + f.w && entity.y > f.y && entity.y < f.y + f.h) continue;
+      if (["bed","sofa","wardrobe","fridge","stove","crate","barrel"].includes(f.s)) return true;
+    }
+    return false;
+  }
+  function hasLineOfSight(world, x1, y1, x2, y2) {
+    const dist = Math.hypot(x2 - x1, y2 - y1), steps = Math.max(2, Math.ceil(dist / 0.25));
+    for (let i = 1; i < steps; i++) { const t = i / steps; if (isBlocked(world, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, false, null)) return false; }
+    return true;
+  }
+  function raycastCone(world, ox, oy, angle, range, halfCone, rays) {
+    const pts = [{ x: ox, y: oy }];
+    for (let i = 0; i <= rays; i++) {
+      const a = angle - halfCone + (i / rays) * (halfCone * 2);
+      const dx = Math.cos(a), dy = Math.sin(a);
+      let hitX = ox + dx * range, hitY = oy + dy * range;
+      for (let d = 0.2; d <= range; d += 0.2) {
+        const px = ox + dx * d, py = oy + dy * d;
+        if (isBlocked(world, px, py, false, null)) { hitX = px; hitY = py; break; }
+      }
+      pts.push({ x: hitX, y: hitY });
+    }
+    return pts;
+  }
+
+  function findPath(mapObj, sx, sy, tx, ty) {
+    const startX = Math.max(0, Math.min(mapObj.w - 1, Math.floor(sx)));
+    const startY = Math.max(0, Math.min(mapObj.h - 1, Math.floor(sy)));
+    const goalX = Math.max(0, Math.min(mapObj.w - 1, Math.floor(tx)));
+    const goalY = Math.max(0, Math.min(mapObj.h - 1, Math.floor(ty)));
+    if (mapObj.grid[goalY][goalX] === "#") return [];
+    const key = (x, y) => y * mapObj.w + x;
+    const open = [{ x: startX, y: startY, g: 0, f: Math.hypot(goalX - startX, goalY - startY) }];
+    const came = new Map();
+    const gScore = new Map([[key(startX, startY), 0]]);
+    const closed = new Set();
+    while (open.length) {
+      open.sort((a, b) => a.f - b.f);
+      const cur = open.shift();
+      const ck = key(cur.x, cur.y);
+      if (cur.x === goalX && cur.y === goalY) {
+        const path = [];
+        let k = ck;
+        while (came.has(k)) {
+          const idx = came.get(k);
+          path.unshift({ x: (idx % mapObj.w) + 0.5, y: Math.floor(idx / mapObj.w) + 0.5, actions: [] });
+          k = idx;
+        }
+        path.push({ x: tx, y: ty, actions: [] });
+        return path;
+      }
+      closed.add(ck);
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
+        const nx = cur.x + dx, ny = cur.y + dy;
+        if (nx < 0 || ny < 0 || nx >= mapObj.w || ny >= mapObj.h || mapObj.grid[ny][nx] === "#") continue;
+        const nk = key(nx, ny);
+        if (closed.has(nk)) continue;
+        const ng = cur.g + Math.hypot(dx, dy);
+        if (ng < (gScore.get(nk) ?? Infinity)) {
+          came.set(nk, ck); gScore.set(nk, ng);
+          open.push({ x: nx, y: ny, g: ng, f: ng + Math.hypot(goalX - nx, goalY - ny) });
+        }
+      }
+    }
+    return [{ x: tx, y: ty, actions: [] }];
+  }
+
+  function createWorld(mapIdx, seed) {
+    const mapObj = buildGrid(MAPS[mapIdx % MAPS.length]);
+    return {
+      seed: seed || 1, mapObj, phase: "plan", result: null, endReason: "",
+      time: 0, timeLimit: mapObj.timeLimit, alarmLevel: 0, score: 0, kills: 0,
+      selectedOp: 0, selectedNode: null, visibleCells: new Uint8Array(mapObj.w * mapObj.h),
+      doors: mapObj.doors.map((d) => ({ ...d })),
+      ops: mapObj.ops.map((o, i) => ({
+        id: i, kind: "op", label: o.label, x: o.x, y: o.y, angle: o.angle,
+        hp: 100, alive: true, moving: false, phase: 0, path: [], wp: 0,
+        waitTimer: 0, fireCooldown: 0, muzzleFlash: 0, stunTimer: 0, coverActive: false, breachCooldown: 0
+      })),
+      enemies: mapObj.enemies.map((e, i) => ({
+        id: i, kind: "enemy", x: e.x, y: e.y, angle: e.angle,
+        hp: 75, alive: true, moving: false, phase: 0, alert: false, strafeDir: i % 2 === 0 ? 1 : -1,
+        patrol: e.patrol, pIdx: 0, fireCooldown: 0.35, muzzleFlash: 0, stunTimer: 0
+      })),
+      projectiles: [], tracers: [], impacts: [], smoke: [], noiseEvents: [], decals: []
+    };
+  }
+
+  function addNodeAction(world, opIdx, nodeIdx, act) {
+    const op = world.ops[opIdx];
+    if (!op || !op.path[nodeIdx]) return false;
+    op.path[nodeIdx].actions = act === "CLEAR" ? [] : [{ type: act, done: false }];
+    return true;
+  }
+
+  function normalizeAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  function turnToward(ent, targetAngle, dt, speed) {
+    const diff = normalizeAngle(targetAngle - ent.angle);
+    const step = (speed || 8) * dt;
+    ent.angle = Math.abs(diff) <= step ? targetAngle : normalizeAngle(ent.angle + Math.sign(diff) * step);
+  }
+
+  function computeVisibility(world) {
+    const m = world.mapObj;
+    world.visibleCells.fill(0);
+    const range = 10.5;
+    for (const op of world.ops) {
+      if (!op.alive) continue;
+      for (let y = Math.max(0, Math.floor(op.y - range)); y <= Math.min(m.h - 1, Math.ceil(op.y + range)); y++) {
+        for (let x = Math.max(0, Math.floor(op.x - range)); x <= Math.min(m.w - 1, Math.ceil(op.x + range)); x++) {
+          const cx = x + 0.5, cy = y + 0.5;
+          const d = Math.hypot(cx - op.x, cy - op.y);
+          if (d > range) continue;
+          const diff = Math.abs(normalizeAngle(Math.atan2(cy - op.y, cx - op.x) - op.angle));
+          if ((d < 1.6 || diff < Math.PI * 0.48) && hasLineOfSight(world, op.x, op.y, cx, cy)) {
+            world.visibleCells[y * m.w + x] = 1;
+          }
+        }
+      }
+    }
+  }
+
+  function spawnShotEffects(world, shooter, target, isEnemy) {
+    const ang = Math.atan2(target.y - shooter.y, target.x - shooter.x);
+    const mx = shooter.x + Math.cos(ang) * 0.58;
+    const my = shooter.y + Math.sin(ang) * 0.58;
+    shooter.muzzleFlash = 0.085;
+    world.tracers.push({ x1: mx, y1: my, x2: target.x, y2: target.y, t: 0.14, maxT: 0.14, enemy: isEnemy });
+    world.impacts.push({ x: target.x, y: target.y, t: 0.18, maxT: 0.18, enemy: isEnemy });
+    for (let k = 0; k < 2; k++) {
+      world.smoke.push({
+        x: mx + (Math.random() - 0.5) * 0.12,
+        y: my + (Math.random() - 0.5) * 0.12,
+        vx: Math.cos(ang) * (0.4 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.3,
+        vy: Math.sin(ang) * (0.4 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.3,
+        r: 0.08, age: 0, ttl: 0.55 + Math.random() * 0.25
+      });
+    }
+  }
+
+  function triggerBreach(world, op, mode) {
+    if (op.breachCooldown > 0) return false;
+    for (const d of world.doors) {
+      if (Math.hypot(d.cx + 0.5 - op.x, d.cy + 0.5 - op.y) < 1.85) {
+        const m = mode || d.breachMode || "KICK";
+        d.targetOpen = 1; d.open = 1; op.breachCooldown = 1.2;
+        op.waitTimer = (m === "KICK" || m === "OPEN") ? 0.25 : 0.15;
+        world.noiseEvents.push({ x: d.cx + 0.5, y: d.cy + 0.5, radius: m === "KICK" ? 9 : 4, age: 0, ttl: 0.7 });
+        if (m === "FLASH" || m === "FRAG") {
+          const ang = Math.atan2(d.cy + 0.5 - op.y, d.cx + 0.5 - op.x);
+          world.projectiles.push({
+            type: m === "FLASH" ? "flash" : "frag", x: op.x, y: op.y,
+            vx: Math.cos(ang) * 9, vy: Math.sin(ang) * 9, fuse: m === "FLASH" ? 0.75 : 1.0
+          });
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function stepWorld(world, dt) {
+    const cdt = Math.min(0.05, Math.max(0, dt));
+    computeVisibility(world);
+    if (world.phase !== "run") return;
+    world.time += cdt;
+    if (world.time >= world.timeLimit) { world.phase = "over"; world.result = "lose"; world.endReason = "Se agotó el tiempo de la misión."; return; }
+    for (const d of world.doors) d.open += (d.targetOpen - d.open) * Math.min(1, cdt * 12);
+
+    for (const op of world.ops) {
+      if (!op.alive) continue;
+      op.fireCooldown = Math.max(0, op.fireCooldown - cdt);
+      op.muzzleFlash = Math.max(0, op.muzzleFlash - cdt);
+      op.stunTimer = Math.max(0, op.stunTimer - cdt);
+      op.breachCooldown = Math.max(0, op.breachCooldown - cdt);
+      op.coverActive = false;
+      if (op.stunTimer > 0) { op.moving = false; continue; }
+      if (op.waitTimer > 0) { op.waitTimer -= cdt; op.moving = false; continue; }
+
+      let stoppedAtDoor = false;
+      for (const d of world.doors) {
+        if (d.open < 0.55 && d.marked && Math.hypot(d.cx + 0.5 - op.x, d.cy + 0.5 - op.y) < 1.35) {
+          triggerBreach(world, op, d.breachMode); d.marked = false; stoppedAtDoor = true; break;
+        }
+      }
+      if (!stoppedAtDoor && Array.isArray(op.path) && op.wp < op.path.length) {
+        const node = op.path[op.wp];
+        if (!node || typeof node.x !== "number" || typeof node.y !== "number") {
+          op.wp++;
+        } else {
+          const dx = node.x - op.x, dy = node.y - op.y, dist = Math.hypot(dx, dy);
+          if (dist < 0.28) {
+            if (node.actions && node.actions.length) {
+              const act = node.actions.shift();
+              if (act.type === "HOLD") { op.coverActive = true; op.waitTimer = 1.1; }
+              else triggerBreach(world, op, act.type);
+            }
+            op.wp++; op.moving = false;
+          } else {
+            turnToward(op, Math.atan2(dy, dx), cdt, 11.0);
+            const speed = 3.9, nx = op.x + (dx / dist) * speed * cdt, ny = op.y + (dy / dist) * speed * cdt;
+            const nearDoor = doorAt(world, nx, ny);
+            if (nearDoor && nearDoor.open < 0.55) {
+              triggerBreach(world, op, nearDoor.breachMode || "OPEN");
+              op.x = nx; op.y = ny; op.moving = true; op.phase = (op.phase + cdt * 2.6) % 1;
+            } else if (!isCellSolid(world, Math.floor(nx), Math.floor(ny))) {
+              op.x = nx; op.y = ny; op.moving = true; op.phase = (op.phase + cdt * 2.6) % 1;
+            } else { op.wp++; op.moving = false; }
+          }
+        }
+      } else { op.moving = false; }
+
+      let best = null, bestD = 9.5;
+      for (const e of world.enemies) {
+        if (!e.alive) continue;
+        const d = Math.hypot(e.x - op.x, e.y - op.y);
+        if (d < bestD && hasLineOfSight(world, op.x, op.y, e.x, e.y)) { bestD = d; best = e; }
+      }
+      if (best) {
+        turnToward(op, Math.atan2(best.y - op.y, best.x - op.x), cdt, 13.0);
+        if (op.fireCooldown <= 0) {
+          op.fireCooldown = 0.25;
+          spawnShotEffects(world, op, best, false);
+          world.noiseEvents.push({ x: op.x, y: op.y, radius: 7, age: 0, ttl: 0.5 });
+          best.alert = true; best.hp -= 38;
+          world.decals.push({ kind: "impact", x: best.x + (Math.random() - 0.5) * 0.25, y: best.y + (Math.random() - 0.5) * 0.25, rot: Math.random() * Math.PI * 2 });
+          if (best.hp <= 0) { best.alive = false; world.kills++; world.score += 250; world.decals.push({ kind: "blood", x: best.x, y: best.y, rot: Math.random() * Math.PI * 2 }); }
+        }
+      }
+    }
+
+    for (const e of world.enemies) {
+      if (!e.alive) continue;
+      e.fireCooldown = Math.max(0, e.fireCooldown - cdt);
+      e.muzzleFlash = Math.max(0, e.muzzleFlash - cdt);
+      e.stunTimer = Math.max(0, e.stunTimer - cdt);
+      if (e.stunTimer > 0) { e.moving = false; continue; }
+      let best = null, bestD = 8.8;
+      for (const op of world.ops) {
+        if (!op.alive) continue;
+        const d = Math.hypot(op.x - e.x, op.y - e.y);
+        if (d < bestD && hasLineOfSight(world, e.x, e.y, op.x, op.y)) { bestD = d; best = op; }
+      }
+      if (best) {
+        e.alert = true;
+        world.alarmLevel = Math.min(1, world.alarmLevel + cdt * 0.6);
+        const aim = Math.atan2(best.y - e.y, best.x - e.x);
+        turnToward(e, aim, cdt, 11.0);
+        const perp = aim + (Math.PI / 2) * e.strafeDir;
+        const sx = e.x + Math.cos(perp) * 0.85 * cdt, sy = e.y + Math.sin(perp) * 0.85 * cdt;
+        if (!isCellSolid(world, Math.floor(sx), Math.floor(sy))) { e.x = sx; e.y = sy; e.moving = true; e.phase = (e.phase + cdt * 1.9) % 1; }
+        else { e.strafeDir *= -1; e.moving = false; }
+        if (e.fireCooldown <= 0) {
+          e.fireCooldown = 0.52;
+          spawnShotEffects(world, e, best, true);
+          best.hp -= best.coverActive ? 8 : 16;
+          world.decals.push({ kind: "impact", x: best.x + (Math.random() - 0.5) * 0.2, y: best.y + (Math.random() - 0.5) * 0.2, rot: Math.random() * Math.PI * 2 });
+          if (best.hp <= 0) { best.hp = 0; best.alive = false; world.decals.push({ kind: "blood", x: best.x, y: best.y, rot: Math.random() * Math.PI * 2 }); }
+        }
+      } else if (e.alert && e.patrol && e.patrol.length) {
+        const pt = e.patrol[e.pIdx % e.patrol.length], dx = pt.x - e.x, dy = pt.y - e.y, d = Math.hypot(dx, dy);
+        if (d < 0.25) e.pIdx = (e.pIdx + 1) % e.patrol.length;
+        else {
+          turnToward(e, Math.atan2(dy, dx), cdt, 6);
+          const nx = e.x + (dx / d) * 2.0 * cdt, ny = e.y + (dy / d) * 2.0 * cdt;
+          if (!isCellSolid(world, Math.floor(nx), Math.floor(ny))) { e.x = nx; e.y = ny; e.moving = true; e.phase = (e.phase + cdt * 1.8) % 1; }
+        }
+      } else e.moving = false;
+    }
+
+    for (let i = world.projectiles.length - 1; i >= 0; i--) {
+      const pr = world.projectiles[i]; pr.fuse -= cdt;
+      const nx = pr.x + pr.vx * cdt, ny = pr.y + pr.vy * cdt;
+      if (!isCellSolid(world, Math.floor(nx), Math.floor(ny))) { pr.x = nx; pr.y = ny; } else { pr.vx = 0; pr.vy = 0; }
+      if (pr.fuse <= 0) {
+        const rad = pr.type === "flash" ? 4.2 : 3.2;
+        for (const e of world.enemies) {
+          if (e.alive && Math.hypot(e.x - pr.x, e.y - pr.y) <= rad) {
+            if (pr.type === "flash") e.stunTimer = 4.2;
+            else { e.hp -= 90; if (e.hp <= 0) { e.alive = false; world.kills++; world.score += 250; world.decals.push({ kind: "blood", x: e.x, y: e.y, rot: Math.random() * Math.PI * 2 }); } }
+          }
+        }
+        world.noiseEvents.push({ x: pr.x, y: pr.y, radius: rad * 2.2, age: 0, ttl: 0.65 });
+        world.projectiles.splice(i, 1);
+      }
+    }
+    for (let i = world.tracers.length - 1; i >= 0; i--) if ((world.tracers[i].t -= cdt) <= 0) world.tracers.splice(i, 1);
+    for (let i = world.impacts.length - 1; i >= 0; i--) if ((world.impacts[i].t -= cdt) <= 0) world.impacts.splice(i, 1);
+    for (let i = world.smoke.length - 1; i >= 0; i--) { const sm = world.smoke[i]; sm.age += cdt; sm.x += sm.vx * cdt; sm.y += sm.vy * cdt; sm.r += cdt * 0.28; if (sm.age >= sm.ttl) world.smoke.splice(i, 1); }
+    for (let i = world.noiseEvents.length - 1; i >= 0; i--) if ((world.noiseEvents[i].age += cdt) >= world.noiseEvents[i].ttl) world.noiseEvents.splice(i, 1);
+
+    if (world.enemies.every((e) => !e.alive)) { world.phase = "over"; world.result = "win"; world.score += Math.max(0, Math.round((world.timeLimit - world.time) * 10)); world.endReason = "Todos los hostiles fueron neutralizados."; }
+    else if (world.ops.every((o) => !o.alive)) { world.phase = "over"; world.result = "lose"; world.endReason = "Todo el equipo de asalto quedó fuera de combate."; }
+  }
+
+  function loadAssets(cb) {
+    const out = {}, pairs = [["op", kp.op], ["enemy", kp.enemy], ["opWalk", kp.opWalk]];
+    for (const [k, v] of Object.entries(kp)) if (k !== "opWalkFrames" && typeof v === "string" && v) pairs.push([k, v]);
+    for (const [k, v] of Object.entries(jp)) if (typeof v === "string" && v) pairs.push(["f_" + k, v]);
+    const valid = pairs.filter(([, src]) => typeof src === "string" && src && src.indexOf("<<") === -1);
+    if (!valid.length) { cb(out); return; }
+    let pending = valid.length;
+    for (const [key, src] of valid) { const img = new Image(); img.onload = () => { out[key] = img; if (--pending === 0) cb(out); }; img.onerror = () => { if (--pending === 0) cb(out); }; img.src = src; }
+  }
+
+  function drawFloorRoom(ctx, r, s) {
+    const x = r.x * s, y = r.y * s, w = r.w * s, h = r.h * s;
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.fillStyle = r.color; ctx.fillRect(x, y, w, h);
+    if (r.kind === "wood") {
+      const step = Math.max(8, s * 0.28); ctx.strokeStyle = "rgba(12,8,4,0.34)"; ctx.lineWidth = 1;
+      for (let p = step; p < (r.grain === "v" ? w : h); p += step) { ctx.beginPath(); if (r.grain === "v") { ctx.moveTo(x + p, y); ctx.lineTo(x + p, y + h); } else { ctx.moveTo(x, y + p); ctx.lineTo(x + w, y + p); } ctx.stroke(); }
+    } else if (r.kind === "tile") {
+      const step = Math.max(14, s * 0.65); ctx.strokeStyle = "rgba(255,255,255,0.07)"; ctx.lineWidth = 1;
+      for (let px = x + step; px < x + w; px += step) { ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px, y + h); ctx.stroke(); }
+      for (let py = y + step; py < y + h; py += step) { ctx.beginPath(); ctx.moveTo(x, py); ctx.lineTo(x + w, py); ctx.stroke(); }
+    } else if (r.kind === "carpet") {
+      ctx.fillStyle = "rgba(255,220,210,0.035)";
+      for (let i = 0; i < 45; i++) ctx.fillRect(x + ((i * 73) % Math.max(1, Math.floor(w))), y + ((i * 41) % Math.max(1, Math.floor(h))), 2, 2);
+    } else {
+      ctx.fillStyle = "rgba(0,0,0,0.14)";
+      for (let i = 0; i < 30; i++) ctx.fillRect(x + ((i * 59) % Math.max(1, Math.floor(w))), y + ((i * 83) % Math.max(1, Math.floor(h))), s * 0.35, s * 0.22);
+    }
+    ctx.restore();
+  }
+
+  function drawLamps(ctx, lamps, s) {
+    ctx.save();
+    for (const l of lamps || []) {
+      const lx = l.x * s, ly = l.y * s, rad = 3.2 * s;
+      const g = ctx.createRadialGradient(lx, ly, 0.1 * s, lx, ly, rad);
+      g.addColorStop(0, "rgba(255,214,135,0.26)"); g.addColorStop(0.55, "rgba(255,205,120,0.10)"); g.addColorStop(1, "rgba(255,205,120,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, rad, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function strokeFine(ctx, lw) { ctx.strokeStyle = "rgba(8, 12, 18, 0.78)"; ctx.lineWidth = lw || 1.25; }
+
+  function drawFurniture(ctx, f, imgs, s) {
+    const x = f.x * s, y = f.y * s, w = f.w * s, h = f.h * s;
+    ctx.save();
+    if (f.s === "rug") {
+      ctx.fillStyle = f.color || "#7c3636"; ctx.globalAlpha = 0.72; ctx.fillRect(x, y, w, h); ctx.globalAlpha = 1;
+      ctx.strokeStyle = "rgba(255,235,200,0.25)"; ctx.lineWidth = 1.2; ctx.strokeRect(x + 3, y + 3, Math.max(0, w - 6), Math.max(0, h - 6));
+      ctx.restore(); return;
+    }
+    ctx.fillStyle = "rgba(0, 0, 0, 0.34)"; ctx.fillRect(x + 0.06 * s, y + 0.08 * s, w, h);
+    const img = imgs[f.s] || imgs["f_" + f.s];
+    if (img && img.width) { ctx.drawImage(img, x, y, w, h); ctx.restore(); return; }
+    const base = f.color || "#7d8fa3", accent = f.accent || "#d8dee9";
+    if (f.s === "bed") {
+      ctx.fillStyle = "#6e4929"; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = "#e5ebf2"; ctx.fillRect(x + w * 0.06, y + h * 0.08, w * 0.88, h * 0.84);
+      ctx.fillStyle = base; ctx.fillRect(x + w * 0.06, y + h * 0.34, w * 0.88, h * 0.58);
+      ctx.fillStyle = accent; ctx.fillRect(x + w * 0.06, y + h * 0.74, w * 0.88, h * 0.18);
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(x + w * 0.13, y + h * 0.13, w * 0.32, h * 0.18); ctx.fillRect(x + w * 0.55, y + h * 0.13, w * 0.32, h * 0.18);
+      strokeFine(ctx); ctx.strokeRect(x, y, w, h);
+    } else if (f.s === "nightstand") {
+      ctx.fillStyle = base; ctx.fillRect(x, y, w, h); ctx.fillStyle = "#f4d58d"; ctx.beginPath(); ctx.arc(x + w * 0.5, y + h * 0.5, Math.min(w, h) * 0.22, 0, Math.PI * 2); ctx.fill();
+      strokeFine(ctx); ctx.strokeRect(x, y, w, h);
+    } else if (f.s === "wardrobe") {
+      ctx.fillStyle = base; ctx.fillRect(x, y, w, h); ctx.strokeStyle = "rgba(0,0,0,0.45)"; ctx.beginPath(); ctx.moveTo(x + w * 0.5, y + 2); ctx.lineTo(x + w * 0.5, y + h - 2); ctx.stroke();
+      strokeFine(ctx); ctx.strokeRect(x, y, w, h);
+    } else if (f.s === "sofa") {
+      ctx.fillStyle = base; ctx.fillRect(x, y, w, h); ctx.fillStyle = "rgba(255,255,255,0.14)";
+      const pad = w * 0.08, gap = w * 0.03, cw = (w - pad * 2 - gap * 2) / 3;
+      for (let i = 0; i < 3; i++) ctx.fillRect(x + pad + i * (cw + gap), y + h * 0.22, cw, h * 0.62);
+      strokeFine(ctx); ctx.strokeRect(x, y, w, h);
+    } else if (f.s === "armchair") {
+      ctx.fillStyle = base; ctx.fillRect(x, y, w, h); ctx.fillStyle = "rgba(255,255,255,0.14)"; ctx.fillRect(x + w * 0.18, y + h * 0.18, w * 0.64, h * 0.64);
+      strokeFine(ctx); ctx.strokeRect(x, y, w, h);
+    } else if (f.s === "coffeeTable") {
+      ctx.fillStyle = base; ctx.fillRect(x, y, w, h); ctx.fillStyle = "rgba(255,235,205,0.15)"; ctx.fillRect(x + w * 0.12, y + h * 0.16, w * 0.76, h * 0.68);
+      strokeFine(ctx); ctx.strokeRect(x, y, w, h);
+    } else if (f.s === "tvStand") {
+      ctx.fillStyle = "#1b2028"; ctx.fillRect(x, y, w, h); ctx.fillStyle = "#38bdf8"; ctx.globalAlpha = 0.45; ctx.fillRect(x + w * 0.12, y + h * 0.25, w * 0.76, h * 0.35); ctx.globalAlpha = 1;
+      strokeFine(ctx); ctx.strokeRect(x, y, w, h);
+    } else if (f.s === "diningSet") {
+      const tw = w * 0.64, th = h * 0.56, tx = x + (w - tw) * 0.5, ty = y + (h - th) * 0.5;
+      ctx.fillStyle = "#7d542d";
+      for (let i = 0; i < 3; i++) { const cx = tx + (tw / 3) * (i + 0.5); ctx.beginPath(); ctx.arc(cx, ty - h * 0.13, h * 0.13, 0, Math.PI * 2); ctx.arc(cx, ty + th + h * 0.13, h * 0.13, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = base; ctx.fillRect(tx, ty, tw, th); strokeFine(ctx); ctx.strokeRect(tx, ty, tw, th);
+    } else if (f.s === "fridge") {
+      ctx.fillStyle = base; ctx.fillRect(x, y, w, h); ctx.strokeStyle = "#475569"; ctx.beginPath(); ctx.moveTo(x + w * 0.52, y + 2); ctx.lineTo(x + w * 0.52, y + h - 2); ctx.stroke();
+      strokeFine(ctx); ctx.strokeRect(x, y, w, h);
+    } else if (f.s === "stove") {
+      ctx.fillStyle = base; ctx.fillRect(x, y, w, h);
+      for (const [bx, by] of [[0.28, 0.32], [0.72, 0.32], [0.28, 0.72], [0.72, 0.72]]) {
+        ctx.fillStyle = "#11161d"; ctx.beginPath(); ctx.arc(x + w * bx, y + h * by, Math.min(w, h) * 0.15, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 1; ctx.stroke();
+      }
+      strokeFine(ctx); ctx.strokeRect(x, y, w, h);
+    } else if (f.s === "sink") {
+      ctx.fillStyle = base; ctx.fillRect(x, y, w, h); ctx.fillStyle = "#64748b"; ctx.fillRect(x + w * 0.2, y + h * 0.22, w * 0.6, h * 0.56);
+      ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x + w * 0.5, y + h * 0.5); ctx.lineTo(x + w * 0.5, y + h * 0.12); ctx.stroke();
+      strokeFine(ctx); ctx.strokeRect(x, y, w, h);
+    } else if (f.s === "toilet") {
+      ctx.fillStyle = "#cbd5e1"; ctx.fillRect(x + w * 0.2, y, w * 0.6, h * 0.34); ctx.fillStyle = base; ctx.beginPath(); ctx.ellipse(x + w * 0.5, y + h * 0.66, w * 0.34, h * 0.32, 0, 0, Math.PI * 2); ctx.fill();
+      strokeFine(ctx); ctx.stroke();
+    } else if (f.s === "shower") {
+      ctx.fillStyle = "rgba(125, 211, 252, 0.24)"; ctx.fillRect(x, y, w, h); ctx.strokeStyle = "#bae6fd"; ctx.lineWidth = 1.4; ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = "#e0f2fe"; ctx.beginPath(); ctx.arc(x + w * 0.5, y + h * 0.45, Math.min(w, h) * 0.14, 0, Math.PI * 2); ctx.fill();
+    } else if (f.s === "barrel") {
+      ctx.fillStyle = base; ctx.beginPath(); ctx.arc(x + w * 0.5, y + h * 0.5, Math.min(w, h) * 0.46, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 1.5; ctx.stroke(); ctx.beginPath(); ctx.arc(x + w * 0.5, y + h * 0.5, Math.min(w, h) * 0.22, 0, Math.PI * 2); ctx.stroke();
+    } else if (f.s === "tools") {
+      ctx.fillStyle = "#334155"; ctx.fillRect(x, y, w, h); ctx.fillStyle = base; ctx.fillRect(x + w * 0.12, y + h * 0.2, w * 0.76, h * 0.22);
+      ctx.fillStyle = "#94a3b8"; ctx.fillRect(x + w * 0.18, y + h * 0.55, w * 0.64, h * 0.2); strokeFine(ctx); ctx.strokeRect(x, y, w, h);
+    } else { ctx.fillStyle = base; ctx.fillRect(x, y, w, h); strokeFine(ctx); ctx.strokeRect(x, y, w, h); }
+    ctx.restore();
+  }
+
+  function drawThinWalls(ctx, m, s) {
+    const isWall = (x, y) => x >= 0 && y >= 0 && x < m.w && y < m.h && m.grid[y][x] === "#";
+    ctx.save();
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+      if (!isWall(x, y)) continue;
+      const px = x * s, py = y * s; ctx.fillStyle = "#121720"; ctx.fillRect(px, py, s + 0.5, s + 0.5);
+      for (const [open, x1, y1, x2, y2, ix, iy] of [
+        [!isWall(x, y - 1), px, py, px + s, py, 0, 2], [!isWall(x, y + 1), px, py + s, px + s, py + s, 0, -2],
+        [!isWall(x - 1, y), px, py, px, py + s, 2, 0], [!isWall(x + 1, y), px + s, py, px + s, py + s, -2, 0]
+      ]) {
+        if (!open) continue;
+        ctx.strokeStyle = "#06080c"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.strokeStyle = "rgba(225,236,248,0.72)"; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(x1 + ix, y1 + iy); ctx.lineTo(x2 + ix, y2 + iy); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawDoors(ctx, doors, s) {
+    for (const d of doors) {
+      ctx.save();
+      const hx = (d.cx + (d.horiz ? 0.1 : 0.5)) * s, hy = (d.cy + (d.horiz ? 0.5 : 0.1)) * s, len = 0.82 * s;
+      ctx.strokeStyle = d.marked ? "rgba(255,138,43,0.85)" : "rgba(220,232,245,0.28)"; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2;
+      ctx.beginPath(); const a0 = d.horiz ? -Math.PI / 2 : 0; ctx.arc(hx, hy, len, a0, a0 + Math.PI / 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.translate(hx, hy); ctx.rotate((d.horiz ? 0 : Math.PI / 2) + d.open * (d.horiz ? -1.45 : 1.45));
+      ctx.fillStyle = d.marked ? "#ff8a2b" : "#b8956a"; ctx.strokeStyle = "#080b10"; ctx.lineWidth = 1.2;
+      ctx.fillRect(0, -0.06 * s, len, 0.12 * s); ctx.strokeRect(0, -0.06 * s, len, 0.12 * s); ctx.restore();
+    }
+  }
+
+  function drawOperatorVector(ctx, ent, s) {
+    const stride = ent.moving ? Math.sin(ent.phase * Math.PI * 2) * 0.09 * s : 0;
+    ctx.fillStyle = "#1b241c"; ctx.fillRect(-0.18 * s, (-0.16 + stride) * s, 0.12 * s, 0.32 * s); ctx.fillRect(0.06 * s, (-0.16 - stride) * s, 0.12 * s, 0.32 * s);
+    ctx.fillStyle = "#364638"; ctx.beginPath(); ctx.ellipse(0, 0.02 * s, 0.28 * s, 0.2 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#0a0e12"; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = "#1a1f24"; ctx.fillRect(0.05 * s, -0.58 * s, 0.09 * s, 0.48 * s);
+    ctx.fillStyle = "#ff8a2b"; ctx.fillRect(0.06 * s, -0.58 * s, 0.07 * s, 0.08 * s);
+    ctx.fillStyle = "#4c5f4e"; ctx.beginPath(); ctx.arc(0, -0.02 * s, 0.19 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#8fb3c9"; ctx.fillRect(-0.12 * s, -0.2 * s, 0.24 * s, 0.07 * s);
+  }
+
+  function drawEnemyVector(ctx, ent, s) {
+    const stride = ent.moving ? Math.sin(ent.phase * Math.PI * 2) * 0.07 * s : 0;
+    ctx.fillStyle = "#152338"; ctx.fillRect(-0.15 * s, (-0.14 + stride) * s, 0.1 * s, 0.28 * s); ctx.fillRect(0.05 * s, (-0.14 - stride) * s, 0.1 * s, 0.28 * s);
+    ctx.fillStyle = "#1d3557"; ctx.beginPath(); ctx.ellipse(0, 0.02 * s, 0.26 * s, 0.19 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#090c10"; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = "#22262c"; ctx.fillRect(0.05 * s, -0.52 * s, 0.08 * s, 0.42 * s);
+    ctx.fillStyle = "#2b4c7e"; ctx.beginPath(); ctx.arc(0, -0.02 * s, 0.17 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#ff453a"; ctx.fillRect(-0.08 * s, -0.19 * s, 0.16 * s, 0.05 * s);
+  }
+
+  function drawEntity(ctx, imgs, ent, s, selected) {
+    const cx = ent.x * s, cy = ent.y * s, size = s * (ent.kind === "op" ? 2.1 : 1.75);
+    ctx.save();
+    if (!ent.alive) {
+      ctx.translate(cx, cy); ctx.rotate(ent.angle + 0.5);
+      ctx.fillStyle = ent.kind === "op" ? "rgba(52,64,46,0.9)" : "rgba(42,56,82,0.9)";
+      ctx.beginPath(); ctx.ellipse(0, 0, 0.42 * s, 0.22 * s, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore(); return;
+    }
+    ctx.fillStyle = "rgba(0,0,0,0.42)"; ctx.beginPath(); ctx.ellipse(cx + 0.06 * s, cy + 0.09 * s, 0.44 * s, 0.36 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = ent.kind === "op" ? "#ff8a2b" : "#e5484d";
+    ctx.globalAlpha = selected ? 0.96 : 0.45; ctx.lineWidth = selected ? 2.4 : 1.3;
+    ctx.beginPath(); ctx.arc(cx, cy, (selected ? 0.48 : 0.39) * s, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.translate(cx, cy); ctx.rotate(ent.angle + Math.PI / 2);
+    if (ent.kind === "op") {
+      const strip = imgs.opWalk;
+      if (strip && strip.width) {
+        const frames = Number(kp.opWalkFrames) || 8, fw = strip.width / frames;
+        const idx = ent.moving ? (Math.floor(ent.phase * frames) % frames) : 0;
+        ctx.drawImage(strip, idx * fw, 0, fw, strip.height, -size / 2, -size / 2, size, size);
+      } else if (imgs.op && imgs.op.width) ctx.drawImage(imgs.op, -size / 2, -size / 2, size, size);
+      else drawOperatorVector(ctx, ent, s);
+    } else {
+      if (imgs.enemy && imgs.enemy.width) ctx.drawImage(imgs.enemy, -size / 2, -size / 2, size, size);
+      else drawEnemyVector(ctx, ent, s);
+    }
+    if (ent.muzzleFlash > 0) {
+      const k = ent.muzzleFlash / 0.085;
+      ctx.save(); ctx.translate(0.09 * s, -0.62 * s);
+      const grad = ctx.createRadialGradient(0, 0, 0.01 * s, 0, 0, 0.42 * s * k);
+      grad.addColorStop(0, "rgba(255,250,220,0.98)"); grad.addColorStop(0.45, "rgba(255,175,55,0.85)"); grad.addColorStop(1, "rgba(255,90,20,0)");
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(0, 0, 0.42 * s * k, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff7cc"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-0.14 * s, -0.26 * s * k); ctx.lineTo(0.14 * s, -0.26 * s * k); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function getFitScale(m, viewW, viewH) { return Math.min(viewW / m.w, viewH / m.h); }
+  function getFillScale(m, viewW, viewH) { return Math.max(viewW / m.w, viewH / m.h); }
+  function houseBounds(m) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of m.rooms) { x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
+    if (!isFinite(x0)) return { x: 0, y: 0, w: m.w, h: m.h };
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  function frameHouse() {
+    const sz = viewCSS.w ? viewCSS : resize(), m = world.mapObj, hb = houseBounds(m);
+    const s = getFillScale(m, sz.w, sz.h);
+    cam.scale = s; cam.x = hb.x + hb.w / 2; cam.y = hb.y + hb.h + 0.3 - (sz.h / s) / 2;
+    clampCamera(s, sz.w, sz.h);
+    manualPan = false;
+  }
+  function frameAll() {
+    const sz = viewCSS.w ? viewCSS : resize(), m = world.mapObj;
+    cam.scale = getFitScale(m, sz.w, sz.h); cam.x = m.w / 2; cam.y = m.h / 2;
+    clampCamera(cam.scale, sz.w, sz.h);
+  }
+  function getEntryCenter(world) {
+    const op0 = world.ops[0] || { x: world.mapObj.w / 2, y: world.mapObj.h * 0.78 };
+    const op2 = world.ops[world.ops.length - 1] || op0;
+    return { x: (op0.x + op2.x) * 0.5, y: op0.y - 2.2 };
+  }
+
+  const canvas = document.getElementById("gameCanvas"), ctx = canvas.getContext("2d"), toastEl = document.getElementById("toast");
+  function toast(msg) { toastEl.textContent = msg; toastEl.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => toastEl.classList.remove("show"), 1500); }
+
+  let imgs = {}, mapIdx = 0, world = createWorld(0, 7), viewCSS = { w: 420, h: 720, dpr: 1 };
+  let cam = { x: world.mapObj.w / 2, y: world.mapObj.h / 2, scale: 36 };
+  let lastView = { s: 36, left: 0, top: 0, minScale: 16, maxScale: 108 };
+  let handMode = false, manualPan = false, drawing = false, panLast = null;
+  const pointers = new Map();
+  let pinchStartDist = 0, pinchStartScale = 36;
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect(), w = Math.max(1, rect.width), h = Math.max(1, rect.height);
+    const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); viewCSS = { w, h, dpr }; return viewCSS;
+  }
+  function clampCamera(scale, viewW, viewH) {
+    const m = world.mapObj, spanX = viewW / scale, spanY = viewH / scale;
+    if (spanX >= m.w) cam.x = Math.max(Math.min(m.w / 2, cam.x), m.w / 2); else cam.x = Math.max(spanX / 2, Math.min(m.w - spanX / 2, cam.x));
+    if (spanY >= m.h) cam.y = cam.y; else cam.y = Math.max(spanY / 2, Math.min(m.h - spanY / 2, cam.y));
+  }
+  function applyInitialCamera() {
+    resize(); frameHouse();
+  }
+
+  function renderFrame() {
+    const m = world.mapObj, viewW = viewCSS.w, viewH = viewCSS.h;
+    const minScale = getFitScale(m, viewW, viewH), maxScale = minScale * 3.0;
+    const s = Math.max(minScale, Math.min(maxScale, cam.scale));
+    clampCamera(s, viewW, viewH);
+    const left = cam.x - (viewW / s) / 2, top = cam.y - (viewH / s) / 2;
+
+    ctx.fillStyle = "#3d4a30"; ctx.fillRect(0, 0, viewW, viewH);
+    ctx.save(); ctx.translate(-left * s, -top * s);
+    const gx0 = Math.floor(left) - 1, gy0 = Math.floor(top) - 1, gx1 = Math.ceil(left + viewW / s) + 1, gy1 = Math.ceil(top + viewH / s) + 1;
+    for (let gy = gy0; gy <= gy1; gy++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        const hh = (((gx * 73856093) ^ (gy * 19349663)) >>> 0);
+        if (hh % 5 === 0) {
+          ctx.fillStyle = (hh % 3 === 0) ? "rgba(86,98,68,0.5)" : "rgba(43,52,36,0.55)";
+          ctx.fillRect((gx + ((hh >>> 8) % 100) / 100) * s, (gy + ((hh >>> 16) % 100) / 100) * s, 0.24 * s, 0.12 * s);
+        }
+      }
+    }
+
+    for (const r of m.rooms) drawFloorRoom(ctx, r, s);
+    drawLamps(ctx, m.lamps, s);
+
+    for (const d of world.decals) {
+      if (d.kind === "impact") {
+        ctx.fillStyle = "rgba(25, 28, 34, 0.72)";
+        ctx.beginPath(); ctx.arc(d.x * s, d.y * s, 0.08 * s, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = "rgba(115, 22, 22, 0.82)";
+        ctx.beginPath(); ctx.ellipse(d.x * s, d.y * s, 0.36 * s, 0.22 * s, d.rot, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(88, 12, 12, 0.75)";
+        ctx.beginPath(); ctx.arc((d.x + Math.cos(d.rot) * 0.25) * s, (d.y + Math.sin(d.rot) * 0.25) * s, 0.12 * s, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    for (const f of m.furn) drawFurniture(ctx, f, imgs, s);
+    drawThinWalls(ctx, m, s);
+    drawDoors(ctx, world.doors, s);
+
+    const colors = ["#ff8a2b", "#38bdf8", "#a78bfa"];
+    world.ops.forEach((op, i) => {
+      if (!op.alive || !op.path.length) return;
+      const sel = world.selectedOp === i;
+      ctx.save(); ctx.strokeStyle = colors[i % colors.length]; ctx.globalAlpha = sel ? 0.96 : 0.5;
+      ctx.lineWidth = sel ? 2.6 : 1.6; ctx.setLineDash([0.22 * s, 0.14 * s]);
+      ctx.beginPath(); ctx.moveTo(op.x * s, op.y * s);
+      for (let ni = op.wp; ni < op.path.length; ni++) ctx.lineTo(op.path[ni].x * s, op.path[ni].y * s);
+      ctx.stroke(); ctx.setLineDash([]);
+      op.path.forEach((n, ni) => {
+        if (ni < op.wp) return;
+        const isN = world.selectedNode && world.selectedNode.opIdx === i && world.selectedNode.nodeIdx === ni;
+        ctx.fillStyle = isN ? "#38b778" : "#ffffff"; ctx.beginPath(); ctx.arc(n.x * s, n.y * s, (isN ? 0.18 : 0.11) * s, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.restore();
+    });
+
+    const selOp = world.ops[world.selectedOp];
+    if (selOp && selOp.alive) {
+      const pts = raycastCone(world, selOp.x, selOp.y, selOp.angle, 8.2, Math.PI / 6, 20);
+      ctx.save(); ctx.beginPath(); ctx.moveTo(pts[0].x * s, pts[0].y * s);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x * s, pts[i].y * s);
+      ctx.closePath(); ctx.fillStyle = "rgba(255,255,255,0.13)"; ctx.fill(); ctx.restore();
+    }
+
+    for (const tr of world.tracers) {
+      const alpha = Math.max(0, tr.t / (tr.maxT || 0.14));
+      ctx.strokeStyle = tr.enemy ? `rgba(255,110,80,${alpha})` : `rgba(255,232,165,${alpha})`;
+      ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(tr.x1 * s, tr.y1 * s); ctx.lineTo(tr.x2 * s, tr.y2 * s); ctx.stroke();
+    }
+    for (const im of world.impacts) {
+      const alpha = Math.max(0, im.t / (im.maxT || 0.18));
+      ctx.fillStyle = im.enemy ? `rgba(255,95,65,${alpha})` : `rgba(255,220,120,${alpha})`;
+      ctx.beginPath(); ctx.arc(im.x * s, im.y * s, (0.24 * (1.2 - alpha)) * s, 0, Math.PI * 2); ctx.fill();
+    }
+    for (const sm of world.smoke) {
+      const alpha = Math.max(0, (1 - sm.age / sm.ttl) * 0.42);
+      ctx.fillStyle = `rgba(215,222,232,${alpha})`; ctx.beginPath(); ctx.arc(sm.x * s, sm.y * s, sm.r * s, 0, Math.PI * 2); ctx.fill();
+    }
+    for (const pr of world.projectiles) {
+      ctx.fillStyle = pr.type === "flash" ? "#7dd3fc" : "#ff6b4a";
+      ctx.beginPath(); ctx.arc(pr.x * s, pr.y * s, 0.14 * s, 0, Math.PI * 2); ctx.fill();
+    }
+
+    if (world.phase !== "plan") {
+      for (const e of world.enemies) {
+        const idx = Math.floor(e.y) * m.w + Math.floor(e.x);
+        if (!e.alive || world.visibleCells[idx] || world.phase === "run") drawEntity(ctx, imgs, e, s, false);
+      }
+    }
+    world.ops.forEach((op, i) => drawEntity(ctx, imgs, op, s, world.selectedOp === i));
+    ctx.restore();
+
+    const vig = ctx.createRadialGradient(viewW * 0.5, viewH * 0.5, Math.min(viewW, viewH) * 0.34, viewW * 0.5, viewH * 0.5, Math.hypot(viewW, viewH) * 0.72);
+    vig.addColorStop(0, "rgba(4,7,13,0)"); vig.addColorStop(1, "rgba(3,5,10,0.42)");
+    ctx.fillStyle = vig; ctx.fillRect(0, 0, viewW, viewH);
+    lastView = { s, left, top, minScale, maxScale };
+  }
+
+  applyInitialCamera();
+  window.__brecha = { get world() { return world; }, get cam() { return cam; }, syncHud, frameHouse };
+  window.addEventListener("resize", () => {
+    const sz = resize();
+    if (!manualPan && world.phase === "plan") {
+      const center = getEntryCenter(world), fill = getFillScale(world.mapObj, sz.w, sz.h), fit = getFitScale(world.mapObj, sz.w, sz.h);
+      cam.x = center.x; cam.y = center.y; cam.scale = Math.min(fit * 3.0, fill); clampCamera(cam.scale, sz.w, sz.h);
+    }
+  });
+
+  function fmt(sec) { const s = Math.max(0, Math.floor(sec)); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }
+  function syncHud() {
+    document.getElementById("clockText").textContent = fmt(world.phase === "over" ? world.time : world.timeLimit - world.time);
+    const pb = document.getElementById("phaseBadge"); pb.className = "pill " + world.phase;
+    pb.textContent = world.phase === "plan" ? "PLAN" : world.phase === "run" ? "EJECUCIÓN" : world.phase === "paused" ? "PAUSA" : "FIN";
+    document.getElementById("alarmBadge").style.display = world.alarmLevel > 0.25 ? "inline-flex" : "none";
+    document.getElementById("enemyCount").textContent = world.phase === "plan" ? "EN ?" : `EN ${world.enemies.filter((e) => e.alive).length}`;
+    document.getElementById("opCount").textContent = `OP ${world.ops.filter((o) => o.alive).length}`;
+    document.getElementById("scoreCount").textContent = `${world.score} PTS`;
+    document.getElementById("missionText").textContent = world.mapObj.objectiveText;
+    document.getElementById("btnExec").disabled = world.phase === "run" || world.phase === "over";
+    document.getElementById("btnPause").disabled = world.phase !== "run";
+    document.getElementById("btnMap0").classList.toggle("on", mapIdx === 0); document.getElementById("btnMap1").classList.toggle("on", mapIdx === 1);
+    document.getElementById("btnPanMode").classList.toggle("on", handMode);
+    document.getElementById("nodeActions").classList.toggle("hidden", !(world.selectedNode && world.phase !== "run" && world.phase !== "over"));
+    document.querySelectorAll("#opChips .op-chip").forEach((ch, i) => {
+      const op = world.ops[i]; ch.classList.toggle("active", world.selectedOp === i); ch.classList.toggle("dead", !op || !op.alive);
+      const sm = ch.querySelector("small"); if (sm && op) sm.textContent = op.alive ? String(op.hp) : "KO";
+    });
+    const ov = document.getElementById("endOverlay");
+    if (world.phase === "over") {
+      ov.classList.add("open"); const t = document.getElementById("endTitle");
+      t.textContent = world.result === "win" ? "MISIÓN CUMPLIDA" : "MISIÓN FALLIDA"; t.className = world.result === "win" ? "win" : "lose";
+      document.getElementById("endSummary").textContent = world.endReason;
+      document.getElementById("stTime").textContent = fmt(world.time); document.getElementById("stKills").textContent = `${world.kills}/${world.enemies.length}`; document.getElementById("stScore").textContent = String(world.score);
+    } else ov.classList.remove("open");
+  }
+
+  function toWorld(cx, cy) { const r = canvas.getBoundingClientRect(); return { x: lastView.left + (cx - r.left) / lastView.s, y: lastView.top + (cy - r.top) / lastView.s }; }
+  function appendPt(op, wx, wy) {
+    const m = world.mapObj, gx = Math.floor(wx), gy = Math.floor(wy);
+    if (gx < 0 || gy < 0 || gx >= m.w || gy >= m.h || m.grid[gy][gx] === "#") return;
+    const last = op.path[op.path.length - 1] || { x: op.x, y: op.y };
+    if (Math.hypot(wx - last.x, wy - last.y) < 0.25) return;
+    if (hasLineOfSight(world, last.x, last.y, wx, wy)) op.path.push({ x: wx, y: wy, actions: [] });
+    else op.path.push(...findPath(m, last.x, last.y, wx, wy));
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    if (pointers.size >= 2) {
+      drawing = false; manualPan = true; const pts = Array.from(pointers.values());
+      pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1; pinchStartScale = cam.scale;
+      panLast = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 }; return;
+    }
+    if (handMode) { panLast = { x: e.clientX, y: e.clientY }; manualPan = true; return; }
+    if (world.phase === "over") return;
+    const pos = toWorld(e.clientX, e.clientY);
+    for (let oi = 0; oi < world.ops.length; oi++) { const op = world.ops[oi]; if (!op.alive) continue; for (let ni = 0; ni < op.path.length; ni++) if (Math.hypot(op.path[ni].x - pos.x, op.path[ni].y - pos.y) < 0.42) { world.selectedOp = oi; world.selectedNode = { opIdx: oi, nodeIdx: ni }; syncHud(); return; } }
+    for (let i = 0; i < world.ops.length; i++) { const op = world.ops[i]; if (op.alive && Math.hypot(op.x - pos.x, op.y - pos.y) < 0.65) { world.selectedOp = i; world.selectedNode = null; op.path = []; op.wp = 0; drawing = true; syncHud(); return; } }
+    const door = doorAt(world, pos.x, pos.y);
+    if (door && Math.hypot(door.cx + 0.5 - pos.x, door.cy + 0.5 - pos.y) < 0.65) { const modes = ["KICK", "OPEN", "FLASH", "FRAG"]; door.marked = true; door.breachMode = modes[(modes.indexOf(door.breachMode) + 1) % modes.length]; toast("Puerta: " + door.breachMode); return; }
+    const sel = world.ops[world.selectedOp]; if (sel && sel.alive) { world.selectedNode = null; appendPt(sel, pos.x, pos.y); drawing = true; }
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!pointers.has(e.pointerId)) return; pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size >= 2) {
+      const pts = Array.from(pointers.values()), midX = (pts[0].x + pts[1].x) / 2, midY = (pts[0].y + pts[1].y) / 2, dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      cam.scale = Math.max(lastView.minScale, Math.min(lastView.maxScale, pinchStartScale * (dist / pinchStartDist)));
+      if (panLast) { cam.x -= (midX - panLast.x) / lastView.s; cam.y -= (midY - panLast.y) / lastView.s; }
+      clampCamera(cam.scale, viewCSS.w, viewCSS.h); panLast = { x: midX, y: midY }; return;
+    }
+    if (handMode && panLast) { cam.x -= (e.clientX - panLast.x) / lastView.s; cam.y -= (e.clientY - panLast.y) / lastView.s; clampCamera(cam.scale, viewCSS.w, viewCSS.h); panLast = { x: e.clientX, y: e.clientY }; return; }
+    if (!drawing) return; const sel = world.ops[world.selectedOp]; if (sel && sel.alive) { const p = toWorld(e.clientX, e.clientY); appendPt(sel, p.x, p.y); }
+  });
+  const endPointer = (e) => { pointers.delete(e.pointerId); if (pointers.size < 2) panLast = null; if (pointers.size === 0) drawing = false; };
+  canvas.addEventListener("pointerup", endPointer); canvas.addEventListener("pointercancel", endPointer);
+
+  document.querySelectorAll("#opChips .op-chip").forEach((b) => b.addEventListener("click", () => { world.selectedOp = Number(b.dataset.op); world.selectedNode = null; manualPan = false; syncHud(); }));
+  document.querySelectorAll("#nodeActions button").forEach((b) => b.addEventListener("click", () => { if (!world.selectedNode) return; addNodeAction(world, world.selectedNode.opIdx, world.selectedNode.nodeIdx, b.dataset.act); if (b.dataset.act === "CLEAR") world.selectedNode = null; toast("Acción: " + b.dataset.act); syncHud(); }));
+  document.getElementById("btnExec").addEventListener("click", () => {
+    world.selectedNode = null; manualPan = false;
+    for (const op of world.ops) { op.waitTimer = 0; op.breachCooldown = 0; op.stunTimer = 0; if (op.wp >= op.path.length) op.wp = 0; }
+    world.phase = "run"; toast("Ejecutando entrada"); syncHud();
+  });
+  document.getElementById("btnPause").addEventListener("click", () => { if (world.phase === "run") { world.phase = "paused"; toast("Pausa táctica"); syncHud(); } });
+  document.getElementById("btnClearPath").addEventListener("click", () => { const op = world.ops[world.selectedOp]; if (op) { op.path = []; op.wp = 0; world.selectedNode = null; toast("Ruta limpiada"); syncHud(); } });
+  const resetMap = (idx) => { mapIdx = idx; world = createWorld(mapIdx, Math.floor(Math.random() * 90000) + 1); applyInitialCamera(); syncHud(); };
+  document.getElementById("btnReset").addEventListener("click", () => resetMap(mapIdx)); document.getElementById("btnRetry").addEventListener("click", () => resetMap(mapIdx));
+  document.getElementById("btnMap0").addEventListener("click", () => resetMap(0)); document.getElementById("btnMap1").addEventListener("click", () => resetMap(1));
+  document.getElementById("btnNextMap").addEventListener("click", () => resetMap(mapIdx === 0 ? 1 : 0));
+  document.getElementById("btnZoomIn").addEventListener("click", () => { manualPan = true; cam.scale = Math.min(lastView.maxScale, cam.scale * 1.25); clampCamera(cam.scale, viewCSS.w, viewCSS.h); });
+  document.getElementById("btnZoomOut").addEventListener("click", () => { manualPan = true; cam.scale = Math.max(lastView.minScale, cam.scale / 1.25); clampCamera(cam.scale, viewCSS.w, viewCSS.h); });
+  document.getElementById("btnPanMode").addEventListener("click", () => { handMode = !handMode; syncHud(); });
+  document.getElementById("btnFit").addEventListener("click", () => { resize(); frameAll(); manualPan = true; });
+
+  loadAssets((loaded) => { imgs = loaded; }); syncHud();
+  let last = performance.now(), hudAcc = 0;
+  function loop(now) {
+    const dt = (now - last) / 1000; last = now; stepWorld(world, dt);
+    if (!manualPan && world.phase === "run") {
+      const sel = world.ops[world.selectedOp], t = (sel && sel.alive) ? sel : world.ops.find((o) => o.alive);
+      if (t) { cam.x += (t.x - cam.x) * Math.min(1, dt * 4); cam.y += (t.y - cam.y) * Math.min(1, dt * 4); clampCamera(cam.scale, viewCSS.w, viewCSS.h); }
+    }
+    renderFrame(); if ((hudAcc += dt) >= 0.14) { hudAcc = 0; syncHud(); } requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})(window);
+</script>
+</body>
+</html>
