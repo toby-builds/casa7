@@ -5,6 +5,9 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -41,3 +44,15 @@ jobs:
         with:
           name: casa7-apk
           path: app/build/outputs/apk/release/app-release.apk
+      - name: Publish APK to salidas branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/salida
+          cp app/build/outputs/apk/release/app-release.apk /tmp/salida/casa7.apk
+          cd /tmp/salida
+          git init -q
+          git checkout -q -b salidas
+          git add casa7.apk
+          git -c user.name=instinct -c user.email=instinct@users.noreply.github.com commit -qm "Casa 7 APK"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" salidas
